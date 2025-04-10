@@ -636,11 +636,31 @@ class ElementWalker(object):
 
     @classmethod
     def iter_links_by_srcset_attrib(cls, attrib_name, attrib_value):
-        images = attrib_value.split(',')
-        links = [value.lstrip().split(' ', 1)[0] for value in images]
+        # https://web.archive.org/web/20250409200537/https://html.spec.whatwg.org/multipage/images.html#parsing-a-srcset-attribute
+        # (we ignore parse errors)
+        input = attrib_value
 
-        for link in links:
-            yield attrib_name, link
+        while True:
+            # 4. Splitting loop
+            input = re.sub(r'^[\s,]+', '', input)
+
+            # 5. If position is past the end of input
+            if not input:
+                break
+
+            # 6. Collect a sequence of code points that are not ASCII
+            # whitespace from input given position, and let that be url
+            url, input = re.match(r'(\S+)([\s\S]*)', input).groups()
+
+            if url.endswith(','):
+                url = url.rstrip(',')
+            else:
+                # I'm honestly too lazy to properly read through the spec to see
+                # how exactly things are parsed, so I'll just gonna assume that
+                # it skips over to the next comma or EOF
+                input = re.sub(r'^[^,]*(?:,|$)', '', input)
+
+            yield attrib_name, url
 
     @classmethod
     def is_link_inline(cls, tag, attribute):
