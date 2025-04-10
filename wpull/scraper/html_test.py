@@ -529,3 +529,67 @@ class TestLxmlHTMLScraper(Mixin, unittest.TestCase):
 class TestHTML5LibHTMLScraper(Mixin, unittest.TestCase):
     def get_html_parser(self):
         return HTML5LibHTMLParser()
+
+
+class TestElementWalker(unittest.TestCase):
+    _srcset_tests = (
+        (
+            'https://example.com/one 1x, https://example.com/two 2x',
+            (
+                'https://example.com/one',
+                'https://example.com/two',
+            ),
+        ),
+        (
+            'https://example.com/one 100w, https://example.com/two 200w',
+            (
+                'https://example.com/one',
+                'https://example.com/two',
+            ),
+        ),
+        (
+            (
+                'https://example.com/w=100,h=100/why.jpg 100w,'
+                'https://example.com/w=200,h=200/why.jpg 200w'
+            ),
+            (
+                'https://example.com/w=100,h=100/why.jpg',
+                'https://example.com/w=200,h=200/why.jpg',
+            ),
+        ),
+        (
+            (
+                'https://example.com/IAmAMassiveAsshole\t\t2e2x,\n'
+                'https://example.com/AndIHateYou\r\n-10x, '
+            ),
+            (
+                'https://example.com/IAmAMassiveAsshole',
+                'https://example.com/AndIHateYou',
+            ),
+        ),
+        (
+            (
+                ',,,https://example.com/it_is_wild_how_this_is_valid,,,'
+                'https://example.com/lmfao,,,,,'
+            ),
+            (
+                'https://example.com/it_is_wild_how_this_is_valid',
+                'https://example.com/lmfao',
+            ),
+        ),
+        (
+            ',,,,,',
+            (),
+        ),
+        (
+            '',
+            (),
+        ),
+    )
+    def test_iter_links_by_srcset_attrib(self):
+        for srcset, expected in self._srcset_tests:
+            actual = tuple(
+                value for _, value in
+                self.iter_links_by_srcset_attrib('srcset', srcset)
+            )
+            self.assertEqual(actual, expected)
