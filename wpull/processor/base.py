@@ -4,7 +4,6 @@ import abc
 import gettext
 import logging
 
-import asyncio
 
 from wpull.backport.logging import StyleAdapter
 from wpull.errors import ServerError, ProtocolError, SSLVerificationError, \
@@ -29,8 +28,7 @@ class BaseProcessor(object, metaclass=abc.ABCMeta):
 
     Processors contain the logic for processing requests.
     '''
-    @asyncio.coroutine
-    def process(self, item_session: ItemSession):
+    async def process(self, item_session: ItemSession):
         '''Process an URL Item.
 
         Args:

@@ -7,11 +7,11 @@ import logging
 import os
 import tempfile
 import io
+from dataclasses import dataclass, field
 
-import namedlist
 import asyncio
 
-from typing import Callable
+from typing import Callable, Dict, Tuple
 
 from wpull.backport.logging import BraceMessage as __
 from wpull.document.html import HTMLReader
@@ -24,20 +24,19 @@ from wpull.warc.format import WARCRecord
 import wpull.url
 
 
-PhantomJSParams = namedlist.namedtuple(
-    'PhantomJSParamsType', [
-        ('snapshot_types', ('html', 'pdf')),
-        ('wait_time', 1),
-        ('num_scrolls', 10),
-        ('smart_scroll', True),
-        ('snapshot', True),
-        ('viewport_size', (1200, 1920)),
-        ('paper_size', (2400, 3840)),
-        ('load_time', 900),
-        ('custom_headers', {}),
-        ('page_settings', {}),
-    ]
-)
+@dataclass
+class PhantomJSParams:
+    snapshot_types: Tuple[str, str] = ("html", "pdf")
+    wait_time: int = 1
+    num_scrolls: int = 10
+    smart_scroll: bool = True
+    snapshot: bool = True
+    viewport_size: Tuple[int, int] = (1200, 1920)
+    paper_size: Tuple[int, int] = (2400, 3840)
+    load_time: int = 900
+    custom_headers: Dict[str, str] = field(default_factory=dict)
+    page_settings: Dict[str, str] = field(default_factory=dict)
+
 '''PhantomJS parameters
 
 Attributes:
@@ -86,8 +85,7 @@ class PhantomJSCoprocessor(object):
 
         self._file_writer_session = None
 
-    @asyncio.coroutine
-    def process(self, item_session: ItemSession, request, response, file_writer_session):
+    async def process(self, item_session: ItemSession, request, response, file_writer_session):
         '''Process PhantomJS.
 
         Coroutine.
@@ -107,7 +105,7 @@ class PhantomJSCoprocessor(object):
 
         for dummy in range(attempts):
             try:
-                yield from self._run_driver(item_session, request, response)
+                await self._run_driver(item_session, request, response)
             except asyncio.TimeoutError:
                 _logger.warning(_('Waiting for page load timed out.'))
                 break
@@ -121,8 +119,7 @@ class PhantomJSCoprocessor(object):
                 url=request.url_info.url
             ))
 
-    @asyncio.coroutine
-    def _run_driver(self, item_session: ItemSession, request, response):
+    async def _run_driver(self, item_session: ItemSession, request, response):
         '''Start PhantomJS processing.'''
         _logger.debug('Started PhantomJS processing.')
 
@@ -134,7 +131,7 @@ class PhantomJSCoprocessor(object):
         )
 
         with contextlib.closing(session):
-            yield from session.run()
+            await session.run()
 
         _logger.debug('Ended PhantomJS processing.')
 
@@ -157,8 +154,7 @@ class PhantomJSCoprocessorSession(object):
         self._temp_filenames = []
         self._action_warc_record = None
 
-    @asyncio.coroutine
-    def run(self):
+    async def run(self):
         scrape_snapshot_path = self._get_temp_path('phantom', suffix='.html')
         action_log_path = self._get_temp_path('phantom-action', suffix='.txt')
         event_log_path = self._get_temp_path('phantom-event', suffix='.txt')
@@ -189,17 +185,17 @@ class PhantomJSCoprocessorSession(object):
         ))
 
         with contextlib.closing(driver):
-            yield from driver.start()
+            await driver.start()
 
             # FIXME: we don't account that things might be scrolling and
             # downloading so it might not be a good idea to timeout like
             # this
             if self._params.load_time:
-                yield from asyncio.wait_for(
+                await asyncio.wait_for(
                     driver.process.wait(), self._params.load_time
                 )
             else:
-                yield from driver.process.wait()
+                await driver.process.wait()
 
             if driver.process.returncode != 0:
                 raise PhantomJSCrashed(

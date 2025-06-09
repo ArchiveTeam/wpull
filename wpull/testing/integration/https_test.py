@@ -1,4 +1,3 @@
-import asyncio
 
 from wpull.application.builder import Builder
 from wpull.application.options import AppArgumentParser
@@ -6,11 +5,11 @@ from wpull.errors import SSLVerificationError
 from wpull.protocol.http.request import Request
 from wpull.protocol.http.web import WebSession
 from wpull.testing.integration.base import HTTPSSimpleAppTestCase
-import wpull.testing.async
+import wpull.testing._async
 
 
 class TestHTTPSApp(HTTPSSimpleAppTestCase):
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_check_certificate(self):
         arg_parser = AppArgumentParser()
         args = arg_parser.parse_args([
@@ -24,7 +23,7 @@ class TestHTTPSApp(HTTPSSimpleAppTestCase):
 
         self.assertEqual(5, exit_code)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_https_only(self):
         arg_parser = AppArgumentParser()
         args = arg_parser.parse_args([
@@ -42,7 +41,7 @@ class TestHTTPSApp(HTTPSSimpleAppTestCase):
         self.assertEqual(0, exit_code)
         self.assertEqual(1, builder.factory['Statistics'].files)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_ssl_bad_certificate(self):
         arg_parser = AppArgumentParser()
         args = arg_parser.parse_args([
@@ -54,8 +53,7 @@ class TestHTTPSApp(HTTPSSimpleAppTestCase):
         builder = Builder(args, unit_test=True)
 
         class MockWebSession(WebSession):
-            @asyncio.coroutine
-            def start(self):
+            async def start(self):
                 raise SSLVerificationError('A very bad certificate!')
 
         class MockWebClient(builder.factory.class_map['WebClient']):

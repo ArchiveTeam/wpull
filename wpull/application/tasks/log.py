@@ -1,6 +1,5 @@
 import logging
 
-import asyncio
 
 from wpull.application.options import LOG_VERY_QUIET, LOG_QUIET, LOG_NO_VERBOSE, LOG_VERBOSE, LOG_DEBUG
 from wpull.pipeline.app import AppSession, new_encoded_stream
@@ -8,8 +7,7 @@ from wpull.pipeline.pipeline import ItemTask
 
 
 class LoggingSetupTask(ItemTask[AppSession]):
-    @asyncio.coroutine
-    def process(self, session: AppSession):
+    async def process(self, session: AppSession):
         self._setup_logging(session.args)
         self._setup_console_logger(session, session.args, session.stderr)
         self._setup_file_logger(session, session.args)
@@ -115,8 +113,7 @@ class LoggingSetupTask(ItemTask[AppSession]):
 
 
 class LoggingShutdownTask(ItemTask[AppSession]):
-    @asyncio.coroutine
-    def process(self, session: AppSession):
+    async def process(self, session: AppSession):
         self._close_console_logger(session)
         self._close_file_logger(session)
 

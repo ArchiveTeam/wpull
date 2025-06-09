@@ -2,15 +2,15 @@ import asyncio
 
 import functools
 
-import wpull.testing.async
+import wpull.testing._async
 from wpull.network.connection import Connection
-from wpull.network.dns import Resolver, IPFamilyPreference
+from wpull.network.dns import Resolver
 from wpull.network.pool import ConnectionPool, HostPool, HappyEyeballsTable
 from wpull.testing.badapp import BadAppTestCase
 
 
 class TestConnectionPool(BadAppTestCase):
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_basic_acquire(self):
         pool = ConnectionPool(max_host_count=2)
 
@@ -26,7 +26,7 @@ class TestConnectionPool(BadAppTestCase):
         yield from pool.release(conn3)
         yield from pool.release(conn4)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_session(self):
         pool = ConnectionPool()
 
@@ -42,7 +42,7 @@ class TestConnectionPool(BadAppTestCase):
         self.assertIsInstance(host_pool, HostPool)
         self.assertEqual(1, host_pool.count())
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_host_max_limit(self):
         pool = ConnectionPool(max_host_count=2)
 
@@ -55,17 +55,16 @@ class TestConnectionPool(BadAppTestCase):
                 0.1
             )
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_at_host_max_limit_cycling(self):
         pool = ConnectionPool(max_host_count=10, max_count=10)
 
-        @asyncio.coroutine
-        def con_fut():
-            session = yield from pool.session('localhost', self.get_http_port())
+        async def con_fut():
+            session = await pool.session('localhost', self.get_http_port())
 
             with session as connection:
                 if connection.closed():
-                    yield from connection.connect()
+                    await connection.connect()
 
         futs = [con_fut() for dummy in range(10)]
 
@@ -76,18 +75,17 @@ class TestConnectionPool(BadAppTestCase):
         self.assertIsInstance(connection_pool_entry, HostPool)
         self.assertGreaterEqual(10, connection_pool_entry.count())
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_over_host_max_limit_cycling(self):
         pool = ConnectionPool(max_host_count=10, max_count=10)
 
-        @asyncio.coroutine
-        def con_fut():
-            session = yield from \
+        async def con_fut():
+            session = await \
                 pool.session('localhost', self.get_http_port())
 
             with session as connection:
                 if connection.closed():
-                    yield from connection.connect()
+                    await connection.connect()
 
         futs = [con_fut() for dummy in range(20)]
 
@@ -98,7 +96,7 @@ class TestConnectionPool(BadAppTestCase):
         self.assertIsInstance(connection_pool_entry, HostPool)
         self.assertGreaterEqual(10, connection_pool_entry.count())
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_multiple_hosts(self):
         pool = ConnectionPool(max_host_count=5, max_count=20)
 
@@ -108,7 +106,7 @@ class TestConnectionPool(BadAppTestCase):
             with session as connection:
                 self.assertTrue(connection)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_clean(self):
         pool = ConnectionPool(max_host_count=2)
 
@@ -121,12 +119,12 @@ class TestConnectionPool(BadAppTestCase):
 
         self.assertEqual(0, len(pool.host_pools))
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_connection_pool_release_clean_race_condition(self):
         pool = ConnectionPool(max_host_count=1)
 
         connection = yield from pool.acquire('127.0.0.1', 1234)
-        connection_2_task = asyncio.async(pool.acquire('127.0.0.1', 1234))
+        connection_2_task = asyncio.ensure_future(pool.acquire('127.0.0.1', 1234))
         yield from asyncio.sleep(0.01)
         pool.no_wait_release(connection)
         yield from pool.clean(force=True)
@@ -135,7 +133,7 @@ class TestConnectionPool(BadAppTestCase):
         # This line should not KeyError crash:
         yield from pool.release(connection_2)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_happy_eyeballs(self):
         connection_factory = functools.partial(Connection, connect_timeout=10)
         resolver = Resolver()

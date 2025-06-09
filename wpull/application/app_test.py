@@ -1,8 +1,7 @@
-import asyncio
 
 from typing import Optional
 
-import wpull.testing.async
+import wpull.testing._async
 from wpull.application.app import Application
 from wpull.pipeline.pipeline import Pipeline, ItemSource, ItemTask, \
     PipelineSeries
@@ -12,8 +11,7 @@ class MyItemTask(ItemTask[int]):
     def __init__(self, callback=None):
         self.callback = callback
 
-    @asyncio.coroutine
-    def process(self, work_item: int):
+    async def process(self, work_item: int):
         if self.callback:
             self.callback(work_item)
 
@@ -22,14 +20,13 @@ class MyItemSource(ItemSource[int]):
     def __init__(self, values):
         self.values = list(values)
 
-    @asyncio.coroutine
-    def get_item(self) -> Optional[int]:
+    async def get_item(self) -> Optional[int]:
         if self.values:
             return self.values.pop(0)
 
 
-class TestAppliation(wpull.testing.async.AsyncTestCase):
-    @wpull.testing.async.async_test()
+class TestAppliation(wpull.testing._async.AsyncTestCase):
+    @wpull.testing._async.async_test()
     def test_simple(self):
         source1 = MyItemSource([1, 2, 3])
         source2 = MyItemSource([4, 5, 6])
@@ -43,7 +40,7 @@ class TestAppliation(wpull.testing.async.AsyncTestCase):
 
         self.assertEqual(0, exit_code)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_exit_codes(self):
         for error_class, expected_exit_code in Application.ERROR_CODE_MAP.items():
             with self.subTest(error_class):
@@ -60,7 +57,7 @@ class TestAppliation(wpull.testing.async.AsyncTestCase):
 
                 self.assertEqual(expected_exit_code, exit_code)
 
-    @wpull.testing.async.async_test()
+    @wpull.testing._async.async_test()
     def test_pipeline_skipping(self):
         source1 = MyItemSource([1, 2, 3])
         source2 = MyItemSource([4, 5, 6])

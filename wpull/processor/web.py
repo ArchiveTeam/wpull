@@ -4,10 +4,10 @@ import gettext
 import io
 import logging
 
-import namedlist
 import asyncio
 
-from typing import cast, Tuple
+from typing import cast, Optional, Tuple
+from dataclasses import dataclass
 
 from wpull.backport.logging import StyleAdapter
 from wpull.body import Body
@@ -24,21 +24,19 @@ from wpull.processor.base import BaseProcessor, BaseProcessorSession, \
 from wpull.processor.rule import FetchRule, ResultRule, ProcessingRule
 from wpull.url import URLInfo
 from wpull.writer import BaseFileWriter
-import wpull.string
+import wpull._string
 import wpull.util
 
 
 _logger = StyleAdapter(logging.getLogger(__name__))
 _ = gettext.gettext
 
-WebProcessorFetchParams = namedlist.namedtuple(
-    'WebProcessorFetchParamsType',
-    [
-        ('post_data', None),
-        ('strong_redirects', True),
-        ('content_on_error', False),
-    ]
-)
+
+@dataclass
+class WebProcessorFetchParams:
+    post_data: Optional[str] = None
+    strong_redirects: bool = True
+    content_on_error: bool = False
 '''WebProcessorFetchParams
 
 Args:
@@ -85,11 +83,10 @@ class WebProcessor(BaseProcessor, HookableMixin):
         '''The fetch parameters.'''
         return self._fetch_params
 
-    @asyncio.coroutine
-    def process(self, item_session: ItemSession):
+    async def process(self, item_session: ItemSession):
         session = self._session_class(self, item_session)
         try:
-            return (yield from session.process())
+            return (await session.process())
         finally:
             session.close()
 
@@ -169,9 +166,8 @@ class WebProcessorSession(BaseProcessorSession):
 
         request.fields['Referer'] = url_record.parent_url
 
-    @asyncio.coroutine
-    def process(self):
-        ok = yield from self._process_robots()
+    async def process(self):
+        ok = await self._process_robots()
 
         if not ok:
             return
@@ -183,21 +179,20 @@ class WebProcessorSession(BaseProcessorSession):
         )
 
         with self._web_client_session:
-            yield from self._process_loop()
+            await self._process_loop()
 
         if not self._item_session.is_processed:
             _logger.debug('Was not processed. Skipping.')
             self._item_session.skip()
 
-    @asyncio.coroutine
-    def _process_robots(self):
+    async def _process_robots(self):
         '''Process robots.txt.
 
         Coroutine.
         '''
         try:
             self._item_session.request = request = self._new_initial_request(with_body=False)
-            verdict, reason = (yield from self._should_fetch_reason_with_robots(
+            verdict, reason = (await self._should_fetch_reason_with_robots(
                 request))
         except REMOTE_ERRORS as error:
             _logger.error(
@@ -213,7 +208,7 @@ class WebProcessorSession(BaseProcessorSession):
 
             if wait_time:
                 _logger.debug('Sleeping {0}.', wait_time)
-                yield from asyncio.sleep(wait_time)
+                await asyncio.sleep(wait_time)
 
             return False
         else:
@@ -225,8 +220,7 @@ class WebProcessorSession(BaseProcessorSession):
 
         return True
 
-    @asyncio.coroutine
-    def _process_loop(self):
+    async def _process_loop(self):
         '''Fetch URL including redirects.
 
         Coroutine.
@@ -242,17 +236,16 @@ class WebProcessorSession(BaseProcessorSession):
                 self._item_session.skip()
                 break
 
-            exit_early, wait_time = yield from self._fetch_one(cast(Request, self._item_session.request))
+            exit_early, wait_time = await self._fetch_one(cast(Request, self._item_session.request))
 
             if wait_time:
                 _logger.debug('Sleeping {}', wait_time)
-                yield from asyncio.sleep(wait_time)
+                await asyncio.sleep(wait_time)
 
             if exit_early:
                 break
 
-    @asyncio.coroutine
-    def _fetch_one(self, request: Request) -> Tuple[bool, float]:
+    async def _fetch_one(self, request: Request) -> Tuple[bool, float]:
         '''Process one of the loop iteration.
 
         Coroutine.
@@ -265,7 +258,7 @@ class WebProcessorSession(BaseProcessorSession):
         response = None
 
         try:
-            response = yield from self._web_client_session.start()
+            response = await self._web_client_session.start()
             self._item_session.response = response
 
             action = self._result_rule.handle_pre_response(self._item_session)
@@ -281,7 +274,7 @@ class WebProcessorSession(BaseProcessorSession):
                     hint='resp_cb'
                 )
 
-            yield from \
+            await \
                 self._web_client_session.download(
                     file=response.body,
                     duration_timeout=self._fetch_rule.duration_timeout
@@ -309,7 +302,7 @@ class WebProcessorSession(BaseProcessorSession):
             action = self._handle_response(request, response)
             wait_time = self._result_rule.get_wait_time(self._item_session)
 
-            yield from self._run_coprocessors(request, response)
+            await self._run_coprocessors(request, response)
 
             response.body.close()
 
@@ -356,23 +349,22 @@ class WebProcessorSession(BaseProcessorSession):
         return self._fetch_rule.check_subsequent_web_request(
             self._item_session, is_redirect=is_redirect)
 
-    @asyncio.coroutine
-    def _should_fetch_reason_with_robots(self, request: Request) -> Tuple[bool, str]:
+    async def _should_fetch_reason_with_robots(self, request: Request) -> Tuple[bool, str]:
         '''Return info whether the URL should be fetched including checking
         robots.txt.
 
         Coroutine.
         '''
-        result = yield from \
+        result = await \
             self._fetch_rule.check_initial_web_request(self._item_session, request)
         return result
 
     def _add_post_data(self, request: Request):
         '''Add data to the payload.'''
         if self._item_session.url_record.post_data:
-            data = wpull.string.to_bytes(self._item_session.url_record.post_data)
+            data = wpull._string.to_bytes(self._item_session.url_record.post_data)
         else:
-            data = wpull.string.to_bytes(
+            data = wpull._string.to_bytes(
                 self._processor.fetch_params.post_data
             )
 
@@ -395,10 +387,10 @@ class WebProcessorSession(BaseProcessorSession):
                 'Length: {content_length} [{content_type}].'),
             url=request.url,
             status_code=response.status_code,
-            reason=wpull.string.printable_str(response.reason),
-            content_length=wpull.string.printable_str(
+            reason=wpull._string.printable_str(response.reason),
+            content_length=wpull._string.printable_str(
                 response.fields.get('Content-Length', _('unspecified'))),
-            content_type=wpull.string.printable_str(
+            content_type=wpull._string.printable_str(
                 response.fields.get('Content-Type', _('unspecified'))),
         )
 
@@ -448,12 +440,12 @@ class WebProcessorSession(BaseProcessorSession):
         if hasattr(instance, 'body'):
             instance.body.close()
 
-    def _run_coprocessors(self, request: Request, response: Response):
+    async def _run_coprocessors(self, request: Request, response: Response):
         phantomjs_coprocessor = self._item_session.app_session.factory.get('PhantomJSCoprocessor')
 
         if phantomjs_coprocessor:
             phantomjs_coprocessor = cast(PhantomJSCoprocessor, phantomjs_coprocessor)
-            yield from phantomjs_coprocessor.process(
+            await phantomjs_coprocessor.process(
                 self._item_session, request, response, self._file_writer_session
             )
 
@@ -462,6 +454,6 @@ class WebProcessorSession(BaseProcessorSession):
         if youtube_dl_coprocessor:
             youtube_dl_coprocessor = cast(YoutubeDlCoprocessor, youtube_dl_coprocessor)
 
-            yield from youtube_dl_coprocessor.process(
+            await youtube_dl_coprocessor.process(
                 self._item_session, request, response, self._file_writer_session
             )

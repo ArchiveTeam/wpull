@@ -1,9 +1,7 @@
 import functools
 import gettext
 import logging
-import asyncio
 
-from wpull.backport.logging import BraceMessage as __
 from wpull.network.connection import Connection, SSLConnection
 from wpull.network.dns import IPFamilyPreference
 from wpull.pipeline.pipeline import ItemTask
@@ -15,8 +13,7 @@ _ = gettext.gettext
 
 
 class NetworkSetupTask(ItemTask[AppSession]):
-    @asyncio.coroutine
-    def process(self, session: AppSession):
+    async def process(self, session: AppSession):
         self._build_resolver(session)
         self._build_connection_pool(session)
 

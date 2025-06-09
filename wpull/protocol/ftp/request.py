@@ -3,7 +3,7 @@ import re
 import urllib.parse
 
 from wpull.protocol.abstract.request import SerializableMixin, DictableMixin, \
-    URLPropertyMixin, ProtocolResponseMixin, BaseResponse, BaseRequest
+    URLPropertyMixin, BaseResponse, BaseRequest
 from wpull.errors import ProtocolError
 import wpull.protocol.ftp.util
 
@@ -202,7 +202,7 @@ class Response(BaseResponse, DictableMixin):
     def __str__(self):
         return '{} {}\n'.format(
             self.reply.code,
-            wpull.string.printable_str(self.reply.text, keep_newlines=True)
+            wpull._string.printable_str(self.reply.text, keep_newlines=True)
         )
 
 
